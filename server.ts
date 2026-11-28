@@ -8,8 +8,17 @@ import { GoogleGenAI, Type } from '@google/genai'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const PORT = Number(process.env.PORT || 3000)
 const isProd = process.env.NODE_ENV === 'production'
+const PORT = (() => {
+  if (process.env.APP_PORT) return Number(process.env.APP_PORT)
+  if (process.env.NGINX_PORT && process.env.PORT === process.env.NGINX_PORT) {
+    return Number(process.env.DEFAULT_APP_PORT || 3000)
+  }
+  if (!isProd && process.env.DEFAULT_APP_PORT) {
+    return Number(process.env.DEFAULT_APP_PORT)
+  }
+  return Number(process.env.PORT || 3000)
+})()
 
 const TEXT_MODEL = 'gemini-4-hydrogen'
 const IMAGE_MODEL = 'gemini-3.1-flash-lite-image'
