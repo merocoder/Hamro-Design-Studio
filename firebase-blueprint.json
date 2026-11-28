@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Publicly visible display profile for collaboration attribution without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 1024 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private user account data and preferences containing PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 256 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ne"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Design": {
+      "title": "Design",
+      "description": "An editable multi-page graphic design document owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "pages": { "type": "array" },
+        "thumbnail": { "type": "string", "maxLength": 350000 },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "isFavorite": { "type": "boolean" },
+        "trashedAt": { "type": "string", "maxLength": 64 },
+        "source": { "type": "string", "maxLength": 120 },
+        "shareMode": { "type": "string", "enum": ["private", "view", "edit"] },
+        "collaboratorUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "width", "height", "pages", "shareMode", "createdAt", "updatedAt"]
+    },
+    "DesignVersion": {
+      "title": "DesignVersion",
+      "description": "Snapshot version of a design stored in a subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "designId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "pages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "designId", "ownerId", "label", "width", "height", "pages", "createdAt"]
+    },
+    "DesignComment": {
+      "title": "DesignComment",
+      "description": "Canvas comment or reply attached to a design.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "designId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "designOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pageId": { "type": "string", "maxLength": 128 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "resolved": { "type": "boolean" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "designId", "designOwnerId", "authorId", "authorName", "text", "resolved", "createdAt", "updatedAt"]
+    },
+    "DesignPresence": {
+      "title": "DesignPresence",
+      "description": "Ephemeral collaborator presence cursor and selection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "designOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "color": { "type": "string", "maxLength": 32 },
+        "pageId": { "type": "string", "maxLength": 128 },
+        "cursorX": { "type": "number" },
+        "cursorY": { "type": "number" },
+        "selectedIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "designOwnerId", "displayName", "color", "updatedAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "User project folder for organizing designs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "color": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "BrandKit": {
+      "title": "BrandKit",
+      "description": "Saved brand colors, fonts, and logos for a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "colors": { "type": "array" },
+        "fonts": { "type": "object" },
+        "logos": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "colors", "fonts", "logos", "updatedAt"]
+    },
+    "UserTemplate": {
+      "title": "UserTemplate",
+      "description": "Reusable custom template saved by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "pages": { "type": "array" },
+        "thumbnail": { "type": "string", "maxLength": 350000 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "category", "width", "height", "pages", "isPublic", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public display profiles without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Private user PII isolated strictly to owner."
+    },
+    "/designs/{designId}": {
+      "schema": { "$ref": "#/entities/Design" },
+      "description": "Graphic design documents owned by users and optionally shared."
+    },
+    "/designs/{designId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/DesignVersion" },
+      "description": "Immutable design version snapshots."
+    },
+    "/designs/{designId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/DesignComment" },
+      "description": "Canvas comments on a design."
+    },
+    "/designs/{designId}/presence/{uid}": {
+      "schema": { "$ref": "#/entities/DesignPresence" },
+      "description": "Live collaborator cursor presence."
+    },
+    "/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "User folders for organizing designs."
+    },
+    "/brandKits/{kitId}": {
+      "schema": { "$ref": "#/entities/BrandKit" },
+      "description": "User brand kits."
+    },
+    "/userTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/UserTemplate" },
+      "description": "Custom user-saved templates."
+    }
+  }
+}

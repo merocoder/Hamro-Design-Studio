@@ -1,0 +1,392 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Global Hardened Primitives ──────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerUid(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function designDoc(designId) {
+      return get(/databases/$(database)/documents/designs/$(designId));
+    }
+
+    function designExists(designId) {
+      return exists(/databases/$(database)/documents/designs/$(designId));
+    }
+
+    function isDesignOwner(designData) {
+      return isVerifiedUser() && designData.ownerId == request.auth.uid;
+    }
+
+    function isDesignCollaborator(designData) {
+      return isVerifiedUser() && request.auth.uid in designData.collaboratorUids;
+    }
+
+    function canReadDesign(designData) {
+      return designData.shareMode in ['view', 'edit']
+        || isDesignOwner(designData)
+        || isDesignCollaborator(designData);
+    }
+
+    // ── Entity Validation Blueprints ────────────────────────────────────────
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 1024))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'preferredLanguage', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && (!('preferredLanguage' in data) || data.preferredLanguage in ['en', 'ne'])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDesign(data, designId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'width', 'height', 'pages', 'shareMode', 'collaboratorUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'width', 'height', 'pages', 'thumbnail', 'folderId', 'isFavorite', 'trashedAt', 'source', 'shareMode', 'collaboratorUids', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == designId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.width is number && data.width >= 50 && data.width <= 12000
+        && data.height is number && data.height >= 50 && data.height <= 12000
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 100
+        && data.shareMode in ['private', 'view', 'edit']
+        && data.collaboratorUids is list && data.collaboratorUids.size() <= 20
+        && (data.collaboratorUids.size() == 0 || (data.collaboratorUids[0] is string && data.collaboratorUids[0].size() <= 128))
+        && (!('thumbnail' in data) || data.thumbnail == null || (data.thumbnail is string && data.thumbnail.size() <= 350000))
+        && (!('folderId' in data) || data.folderId == null || (data.folderId is string && data.folderId.size() <= 128))
+        && (!('isFavorite' in data) || data.isFavorite is bool)
+        && (!('trashedAt' in data) || data.trashedAt == null || (data.trashedAt is string && data.trashedAt.size() <= 64))
+        && (!('source' in data) || data.source == null || (data.source is string && data.source.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDesignVersion(data, designId, versionId) {
+      return data.keys().hasAll(['id', 'designId', 'ownerId', 'label', 'width', 'height', 'pages', 'createdAt'])
+        && data.keys().hasOnly(['id', 'designId', 'ownerId', 'label', 'width', 'height', 'pages', 'createdAt'])
+        && data.id is string && data.id == versionId && isValidId(data.id)
+        && data.designId is string && data.designId == designId && isValidId(data.designId)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.width is number && data.width >= 50 && data.width <= 12000
+        && data.height is number && data.height >= 50 && data.height <= 12000
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComment(data, designId, commentId) {
+      return data.keys().hasAll(['id', 'designId', 'designOwnerId', 'authorId', 'authorName', 'text', 'resolved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'designId', 'designOwnerId', 'authorId', 'authorName', 'pageId', 'x', 'y', 'text', 'resolved', 'parentId', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == commentId && isValidId(data.id)
+        && data.designId is string && data.designId == designId && isValidId(data.designId)
+        && data.designOwnerId is string && isValidId(data.designOwnerId)
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.resolved is bool
+        && (!('pageId' in data) || (data.pageId is string && data.pageId.size() <= 128))
+        && (!('x' in data) || data.x is number)
+        && (!('y' in data) || data.y is number)
+        && (!('parentId' in data) || data.parentId == null || (data.parentId is string && data.parentId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPresence(data, uid) {
+      return data.keys().hasAll(['uid', 'designOwnerId', 'displayName', 'color', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'designOwnerId', 'displayName', 'color', 'pageId', 'cursorX', 'cursorY', 'selectedIds', 'updatedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.designOwnerId is string && isValidId(data.designOwnerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.color is string && data.color.size() >= 3 && data.color.size() <= 32
+        && (!('pageId' in data) || (data.pageId is string && data.pageId.size() <= 128))
+        && (!('cursorX' in data) || data.cursorX is number)
+        && (!('cursorY' in data) || data.cursorY is number)
+        && (!('selectedIds' in data) || (data.selectedIds is list && data.selectedIds.size() <= 50 && (data.selectedIds.size() == 0 || data.selectedIds[0] is string)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFolder(data, folderId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'color', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == folderId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('color' in data) || (data.color is string && data.color.size() <= 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrandKit(data, kitId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'colors', 'fonts', 'logos', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'colors', 'fonts', 'logos', 'updatedAt'])
+        && data.id is string && data.id == kitId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.colors is list && data.colors.size() <= 24
+        && (data.colors.size() == 0 || data.colors[0] is string)
+        && data.fonts is map
+        && data.logos is list && data.logos.size() <= 12
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserTemplate(data, templateId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'category', 'width', 'height', 'pages', 'isPublic', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'category', 'width', 'height', 'pages', 'thumbnail', 'isPublic', 'createdAt'])
+        && data.id is string && data.id == templateId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.width is number && data.width >= 50 && data.width <= 12000
+        && data.height is number && data.height >= 50 && data.height <= 12000
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 100
+        && (!('thumbnail' in data) || data.thumbnail == null || (data.thumbnail is string && data.thumbnail.size() <= 350000))
+        && data.isPublic is bool
+        && data.createdAt is timestamp;
+    }
+
+    // ── Collection Rules ────────────────────────────────────────────────────
+
+    // Public display profiles (no PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // Strictly isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwnerUid(userId);
+        allow list: if isOwnerUid(userId);
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isOwnerUid(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isOwnerUid(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'preferredLanguage', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwnerUid(userId);
+      }
+    }
+
+    // Designs
+    match /designs/{designId} {
+      allow get: if isValidId(designId) && canReadDesign(existing());
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || request.auth.uid in existing().collaboratorUids);
+      allow create: if isValidId(designId)
+        && isVerifiedUser()
+        && isValidDesign(incoming(), designId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(designId)
+        && isVerifiedUser()
+        && isValidDesign(incoming(), designId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isDesignOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'width', 'height', 'pages', 'thumbnail', 'folderId', 'isFavorite', 'trashedAt', 'shareMode', 'collaboratorUids', 'updatedAt']))
+          ||
+          (isDesignCollaborator(existing()) && existing().shareMode == 'edit' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'width', 'height', 'pages', 'thumbnail', 'updatedAt']))
+        );
+      allow delete: if isValidId(designId) && isDesignOwner(existing());
+
+      // Design Version Snapshots (Master Gate)
+      match /versions/{versionId} {
+        allow get: if isValidId(designId) && isValidId(versionId)
+          && designExists(designId)
+          && canReadDesign(designDoc(designId).data);
+        allow list: if isValidId(designId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(designId) && isValidId(versionId)
+          && isVerifiedUser()
+          && designExists(designId)
+          && isDesignOwner(designDoc(designId).data)
+          && isValidDesignVersion(incoming(), designId, versionId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(designId) && isValidId(versionId)
+          && isVerifiedUser()
+          && designExists(designId)
+          && isDesignOwner(designDoc(designId).data);
+      }
+
+      // Design Comments (Master Gate on single-doc/write, resource.data on list)
+      match /comments/{commentId} {
+        allow get: if isValidId(designId) && isValidId(commentId)
+          && designExists(designId)
+          && canReadDesign(designDoc(designId).data);
+        allow list: if isVerifiedUser()
+          && existing().designId == designId
+          && (existing().authorId == request.auth.uid || existing().designOwnerId == request.auth.uid);
+        allow create: if isValidId(designId) && isValidId(commentId)
+          && isVerifiedUser()
+          && designExists(designId)
+          && canReadDesign(designDoc(designId).data)
+          && isValidComment(incoming(), designId, commentId)
+          && incoming().designOwnerId == designDoc(designId).data.ownerId
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(designId) && isValidId(commentId)
+          && isVerifiedUser()
+          && designExists(designId)
+          && isValidComment(incoming(), designId, commentId)
+          && incoming().id == existing().id
+          && incoming().designId == existing().designId
+          && incoming().designOwnerId == existing().designOwnerId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'resolved', 'updatedAt']))
+            ||
+            (isDesignOwner(designDoc(designId).data) && incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'updatedAt']))
+          );
+        allow delete: if isValidId(designId) && isValidId(commentId)
+          && isVerifiedUser()
+          && designExists(designId)
+          && (existing().authorId == request.auth.uid || isDesignOwner(designDoc(designId).data));
+      }
+
+      // Live Presence Cursors (Master Gate on single-doc/write, resource.data on list)
+      match /presence/{uid} {
+        allow get: if isValidId(designId) && isValidId(uid)
+          && designExists(designId)
+          && canReadDesign(designDoc(designId).data);
+        allow list: if isVerifiedUser()
+          && (existing().uid == request.auth.uid || existing().designOwnerId == request.auth.uid);
+        allow create: if isValidId(designId) && isValidId(uid)
+          && isOwnerUid(uid)
+          && designExists(designId)
+          && canReadDesign(designDoc(designId).data)
+          && isValidPresence(incoming(), uid)
+          && incoming().designOwnerId == designDoc(designId).data.ownerId
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(designId) && isValidId(uid)
+          && isOwnerUid(uid)
+          && designExists(designId)
+          && canReadDesign(designDoc(designId).data)
+          && isValidPresence(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().designOwnerId == existing().designOwnerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'color', 'pageId', 'cursorX', 'cursorY', 'selectedIds', 'updatedAt']);
+        allow delete: if isValidId(designId) && isValidId(uid) && isOwnerUid(uid);
+      }
+    }
+
+    // Folders
+    match /folders/{folderId} {
+      allow get: if isValidId(folderId) && isOwnerUid(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(folderId)
+        && isVerifiedUser()
+        && isValidFolder(incoming(), folderId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(folderId)
+        && isOwnerUid(existing().ownerId)
+        && isValidFolder(incoming(), folderId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']);
+      allow delete: if isValidId(folderId) && isOwnerUid(existing().ownerId);
+    }
+
+    // Brand Kits
+    match /brandKits/{kitId} {
+      allow get: if isValidId(kitId) && isOwnerUid(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(kitId)
+        && isVerifiedUser()
+        && isValidBrandKit(incoming(), kitId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(kitId)
+        && isOwnerUid(existing().ownerId)
+        && isValidBrandKit(incoming(), kitId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colors', 'fonts', 'logos', 'updatedAt']);
+      allow delete: if isValidId(kitId) && isOwnerUid(existing().ownerId);
+    }
+
+    // User Templates
+    match /userTemplates/{templateId} {
+      allow get: if isValidId(templateId) && (existing().isPublic == true || isOwnerUid(existing().ownerId));
+      allow list: if (existing().isPublic == true) || (isVerifiedUser() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(templateId)
+        && isVerifiedUser()
+        && isValidUserTemplate(incoming(), templateId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(templateId)
+        && isOwnerUid(existing().ownerId)
+        && isValidUserTemplate(incoming(), templateId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'isPublic', 'thumbnail']);
+      allow delete: if isValidId(templateId) && isOwnerUid(existing().ownerId);
+    }
+  }
+}

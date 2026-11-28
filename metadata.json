@@ -1,0 +1,6 @@
+{
+  "name": "Hamro Design Studio",
+  "description": "Design Nepal. Create Anything. A professional Nepali-first graphic design platform for social media, festivals, gaming, school notices, and business designs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
