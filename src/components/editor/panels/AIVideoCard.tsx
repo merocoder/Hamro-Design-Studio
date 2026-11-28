@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Clapperboard, Loader2, Plus, Sparkles, TriangleAlert } from 'lucide-react'
 import { addGeneratedVideo } from '../add-element'
 import { toast } from '@/hooks/use-toast'
+import { readJsonSafe } from '@/lib/safe-json'
 
 /** Poll cadence and patience for async video generation. */
 const POLL_MS = 3000
@@ -35,9 +36,10 @@ async function pollVideo(
     if (token.current !== myToken) return
     try {
       const res = await fetch(`/api/ai/video?id=${encodeURIComponent(id)}`)
-      const data = (await res.json()) as VideoStatus & { error?: string }
+      const parsed = await readJsonSafe<VideoStatus>(res)
       if (token.current !== myToken) return
-      if (!res.ok) throw new Error(data.error ?? 'Polling failed')
+      if (!parsed.ok || !parsed.data) throw new Error(parsed.error ?? 'Polling failed')
+      const data = parsed.data
       if (data.status === 'completed') {
         onDone(data)
         return
@@ -105,11 +107,12 @@ export function AIVideoCard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: prompt.trim(), size: '1024x576' }),
       })
-      const data = (await res.json()) as { id?: string; error?: string; detail?: string }
-      if (!res.ok || !data.id) throw new Error(data.detail ?? data.error ?? 'Generation failed')
+      const parsed = await readJsonSafe<{ id?: string; error?: string; detail?: string }>(res)
+      const videoId = parsed.data?.id
+      if (!parsed.ok || !videoId) throw new Error(parsed.error ?? 'Generation failed')
       const myToken = ++runToken.current
       void pollVideo(
-        data.id,
+        videoId,
         runToken,
         myToken,
         setStatus,

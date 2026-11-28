@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/hooks/use-toast'
 import { getImageToolsEngine, setImageToolsEngine, IMAGE_TOOL_ENGINES, type ImageToolsEngine } from '@/lib/image-tools-engine'
+import { readJsonSafe } from '@/lib/safe-json'
 
 interface EditResponse {
   dataUrl?: string
@@ -121,9 +122,10 @@ async function editViaProvider(
         ...payload,
       }),
     })
-    const data = (await res.json()) as EditResponse
-    if (!res.ok || !data.dataUrl) {
-      return { ok: false, error: data.error, code: data.code, detail: data.detail }
+    const parsed = await readJsonSafe<EditResponse>(res)
+    const data = parsed.data
+    if (!parsed.ok || !data?.dataUrl) {
+      return { ok: false, error: data?.error ?? parsed.error, code: data?.code, detail: data?.detail }
     }
     return { ok: true, dataUrl: data.dataUrl, width: data.width, height: data.height, entId: data.entId }
   } catch {
@@ -1084,9 +1086,9 @@ export function AltTextPopover({ el }: { el: ImageElement }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image }),
       })
-      const data = (await res.json()) as { alt?: string; error?: string }
-      if (!res.ok || !data.alt) throw new Error(data.error ?? 'Generation failed')
-      setValue(data.alt)
+      const parsed = await readJsonSafe<{ alt?: string }>(res)
+      if (!parsed.ok || !parsed.data?.alt) throw new Error(parsed.error ?? 'Generation failed')
+      setValue(parsed.data.alt)
     } catch (e) {
       toast({
         title: 'Alt text',

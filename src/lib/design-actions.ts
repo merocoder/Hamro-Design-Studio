@@ -20,6 +20,7 @@ import {
 } from '@/lib/types'
 import { checkCloneSafe } from '@/lib/plugins/data-caps'
 import { useEditorStore } from '@/store/editor-store'
+import { readJsonSafe } from '@/lib/safe-json'
 
 /** Who is calling applyDesignAction. Present ONLY when a plugin's
  *  broker drives an action — the plugin identity is stamped from the
@@ -473,13 +474,15 @@ export async function applyDesignAction(action: DesignAction, caller?: ActionCal
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt }),
       })
-      const data = (await res.json()) as { dataUrl?: string; width?: number; height?: number; error?: string; code?: string }
-      if (!res.ok || !data.dataUrl) throw new Error(data.error ?? 'Image generation failed')
-      const iw = data.width ?? 1024
-      const ih = data.height ?? 1024
+      const parsed = await readJsonSafe<{ dataUrl?: string; width?: number; height?: number }>(res)
+      const data = parsed.data
+      const dataUrl = data?.dataUrl
+      if (!parsed.ok || !dataUrl) throw new Error(parsed.error ?? 'Image generation failed')
+      const iw = data?.width ?? 1024
+      const ih = data?.height ?? 1024
       const scale = Math.min((width * 0.7) / iw, (height * 0.7) / ih, 1)
       useEditorStore.getState().addElement(
-        createImageElement(data.dataUrl, iw, ih, {
+        createImageElement(dataUrl, iw, ih, {
           x: Math.round((width - iw * scale) / 2),
           y: Math.round((height - ih * scale) / 2),
           width: Math.round(iw * scale),
@@ -512,9 +515,10 @@ export async function applyDesignAction(action: DesignAction, caller?: ActionCal
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ language, texts: texts.map((t) => t.text) }),
       })
-      const data = (await res.json()) as { translations?: string[]; error?: string }
-      if (!res.ok || !Array.isArray(data.translations) || data.translations.length !== texts.length) {
-        throw new Error(data.error ?? 'Translation failed')
+      const parsed = await readJsonSafe<{ translations?: string[] }>(res)
+      const data = parsed.data
+      if (!parsed.ok || !data || !Array.isArray(data.translations) || data.translations.length !== texts.length) {
+        throw new Error(parsed.error ?? 'Translation failed')
       }
       useEditorStore.getState().translateTexts(texts.map((t, i) => ({ id: t.id, text: data.translations![i] })))
       return `Translated ${texts.length} texts to ${language}`

@@ -7,6 +7,7 @@ import { useEditorStore } from '@/store/editor-store'
 import { AppHeader, type AppPanelProps } from './registry'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/use-toast'
+import { readJsonSafe } from '@/lib/safe-json'
 
 const SIZES = [
   { id: '1024x1024', label: 'Square 1:1', w: 1, h: 1 },
@@ -66,9 +67,9 @@ export function AIImageApp({ onClose }: AppPanelProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: fullPrompt, size }),
       })
-      const data = (await res.json()) as Generated & { error?: string }
-      if (!res.ok || !data.dataUrl) throw new Error(data.error ?? 'Generation failed')
-      setImage({ ...data, prompt: fullPrompt })
+      const parsed = await readJsonSafe<Generated>(res)
+      if (!parsed.ok || !parsed.data?.dataUrl) throw new Error(parsed.error ?? 'Generation failed')
+      setImage({ ...parsed.data, prompt: fullPrompt })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Generation failed')
     } finally {

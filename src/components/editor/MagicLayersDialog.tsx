@@ -35,6 +35,7 @@ import { createImageElement, uid } from '@/lib/types'
 import { normalizeForAnalysis, normalizeSrcForAnalysis } from '@/lib/magic-layers/normalize'
 import { reconstructDesign, toPage, type MagicLayersReconstruction } from '@/lib/magic-layers/reconstruct'
 import { REVIEW_CONFIDENCE_THRESHOLD, type MagicLayerAnalysis, type MagicRegion } from '@/lib/magic-layers/types'
+import { readJsonSafe } from '@/lib/safe-json'
 
 type Stage = 'upload' | 'analyzing' | 'review' | 'rebuilding'
 
@@ -111,6 +112,10 @@ export function MagicLayersDialog({ open, onOpenChange }: { open: boolean; onOpe
     try {
       const { dataUrl } = await normalizeForAnalysis(file)
       setImageUrl(dataUrl)
+      if (aiLoaded && !aiConfigured) {
+        setStage('upload')
+        return
+      }
       await runAnalysis(dataUrl)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read that image.')
@@ -126,6 +131,10 @@ export function MagicLayersDialog({ open, onOpenChange }: { open: boolean; onOpe
     try {
       const dataUrl = await normalizeSrcForAnalysis(img.src)
       setImageUrl(dataUrl)
+      if (aiLoaded && !aiConfigured) {
+        setStage('upload')
+        return
+      }
       await runAnalysis(dataUrl)
     } catch {
       setError('That image could not be loaded for analysis.')
@@ -140,10 +149,14 @@ export function MagicLayersDialog({ open, onOpenChange }: { open: boolean; onOpe
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image: dataUrl }),
       })
-      const data = (await res.json()) as MagicLayerAnalysis & { error?: string; code?: string }
-      if (!res.ok || !Array.isArray(data.regions)) {
-        throw new Error(data.error ?? 'Analysis failed.')
+      const parsed = await readJsonSafe<MagicLayerAnalysis>(
+        res,
+        'Automatic layer extraction needs the AI backend server and is unavailable on static hosting. Use "Place flat instead" below to add your image.'
+      )
+      if (!parsed.ok || !parsed.data || !Array.isArray(parsed.data.regions)) {
+        throw new Error(parsed.error ?? 'Analysis failed.')
       }
+      const data = parsed.data
       setAnalysis(data)
       setDiscarded(new Set(data.regions.filter((r) => r.confidence < 0.35).map((r) => r.id)))
       setStage('review')
@@ -256,6 +269,17 @@ export function MagicLayersDialog({ open, onOpenChange }: { open: boolean; onOpe
         {/* ── Stage: upload ─────────────────────────────── */}
         {stage === 'upload' && (
           <div className="space-y-4">
+            {imageUrl && (
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center gap-3">
+                <img src={imageUrl} alt="Ready to place" className="h-16 w-16 rounded-lg object-cover border border-white/10 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-white">Image ready</div>
+                  <div className="text-xs text-white/55">
+                    Click <strong className="text-white/80">Place flat instead</strong> below to insert it onto the canvas.
+                  </div>
+                </div>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}

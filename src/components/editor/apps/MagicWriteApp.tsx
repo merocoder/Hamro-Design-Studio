@@ -8,6 +8,7 @@ import { useEditorStore } from '@/store/editor-store'
 import { AppHeader, type AppPanelProps } from './registry'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/use-toast'
+import { readJsonSafe } from '@/lib/safe-json'
 
 const KINDS = [
   { id: 'headline', label: 'Headline', fontSize: 64, bold: true },
@@ -50,9 +51,9 @@ export function MagicWriteApp({ onClose }: AppPanelProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, kind, tone }),
       })
-      const data = (await res.json()) as { options?: string[]; error?: string }
-      if (!res.ok || !data.options) throw new Error(data.error ?? 'Generation failed')
-      setOptions(data.options)
+      const parsed = await readJsonSafe<{ options?: string[] }>(res)
+      if (!parsed.ok || !parsed.data?.options) throw new Error(parsed.error ?? 'Generation failed')
+      setOptions(parsed.data.options)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Generation failed')
     } finally {

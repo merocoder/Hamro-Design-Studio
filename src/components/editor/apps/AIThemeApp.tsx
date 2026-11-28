@@ -6,6 +6,7 @@ import { useEditorStore } from '@/store/editor-store'
 import { applyTheme, type Theme } from '@/lib/theme'
 import { AppHeader, type AppPanelProps } from './registry'
 import { toast } from '@/hooks/use-toast'
+import { readJsonSafe } from '@/lib/safe-json'
 
 const MOODS = [
   'warm bakery, cozy, earthy',
@@ -47,9 +48,9 @@ export function AIThemeApp({ onClose }: AppPanelProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: mood.trim() }),
       })
-      const data = (await res.json()) as { theme?: Theme; error?: string }
-      if (!res.ok || !data.theme) throw new Error(data.error ?? 'Generation failed')
-      setTheme(data.theme)
+      const parsed = await readJsonSafe<{ theme?: Theme }>(res)
+      if (!parsed.ok || !parsed.data?.theme) throw new Error(parsed.error ?? 'Generation failed')
+      setTheme(parsed.data.theme)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Generation failed')
     } finally {

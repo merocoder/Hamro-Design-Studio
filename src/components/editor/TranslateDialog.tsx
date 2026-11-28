@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { toast } from '@/hooks/use-toast'
 import type { AnyElement, TableElement, TextElement } from '@/lib/types'
+import { readJsonSafe } from '@/lib/safe-json'
 
 const LANGUAGES: { name: string; native: string; code: string }[] = [
   { name: 'Spanish', native: 'Español', code: 'es' },
@@ -90,9 +91,10 @@ export function TranslateDialog({ open, onOpenChange }: { open: boolean; onOpenC
           texts: allTexts,
         }),
       })
-      const data = (await res.json()) as { translations?: string[]; error?: string }
-      if (!res.ok || !Array.isArray(data.translations) || data.translations.length !== allTexts.length) {
-        toast({ title: 'Translate failed', description: data.error ?? 'Please try again.', variant: 'destructive' })
+      const parsed = await readJsonSafe<{ translations?: string[] }>(res)
+      const data = parsed.data
+      if (!parsed.ok || !data || !Array.isArray(data.translations) || data.translations.length !== allTexts.length) {
+        toast({ title: 'Translate failed', description: parsed.error ?? 'Please try again.', variant: 'destructive' })
         return
       }
       const translations = data.translations

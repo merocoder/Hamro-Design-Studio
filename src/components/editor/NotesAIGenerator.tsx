@@ -7,6 +7,7 @@ import { extractOutlines } from '@/lib/notes-outline'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
+import { readJsonSafe } from '@/lib/safe-json'
 
 /**
  * v0.19 (Wave 4) — AI speaker-notes generation with a review gate.
@@ -36,9 +37,9 @@ export function NotesAIGenerator() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ outline, tone: 'confident' }),
       })
-      const data = (await res.json()) as { notes?: { page: number; text: string }[]; error?: string }
-      if (!res.ok || !data.notes?.length) throw new Error(data.error ?? 'Generation failed')
-      setDraft(data.notes)
+      const parsed = await readJsonSafe<{ notes?: { page: number; text: string }[] }>(res)
+      if (!parsed.ok || !parsed.data?.notes?.length) throw new Error(parsed.error ?? 'Generation failed')
+      setDraft(parsed.data.notes)
       setOpen(true)
     } catch (e) {
       toast({
